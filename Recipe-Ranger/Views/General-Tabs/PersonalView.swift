@@ -6,22 +6,59 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct PersonalView: View {
+    init() {
+        let font = UIFont.systemFont(ofSize: 18, weight: .medium)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: font], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: font], for: .selected)
+    }
     @Environment(\.colorScheme) private var colorScheme
+    @State private var selection: Int = 0
 
     private var activeColor: Color {
         Color.accentColor
     }
 
     var body: some View {
-        ZStack {
-            Image("LandingBackground")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-            VStack {
-                Text("Personal")
+        GeometryReader { geometry in
+            ZStack {
+                Image("LandingBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                VStack {
+                    Picker("", selection: $selection) {
+                        Text("My Preferences").tag(0)
+                        Text("My Settings").tag(1)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding(.horizontal)
+                    .padding(.vertical, geometry.size.height * 0.01)
+                    .frame(height: geometry.size.height * 0.08)
+
+                    TabView(selection: $selection) {
+                        ZStack {
+                            Color(UIColor.tertiarySystemBackground)
+                            Text("My Preferences")
+                        }
+                        .cornerRadius(30)
+                        .padding(.horizontal)
+                        .tag(0)
+                        ZStack {
+                            Color(UIColor.tertiarySystemBackground)
+                            Text("My Settings")
+                        }
+                        .cornerRadius(30)
+                        .padding(.horizontal)
+                        .tag(1)
+                    }
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                    .frame(height: geometry.size.height * 0.85)
+                    .frame(maxWidth: .infinity)
+                }
+                .offset(y: -geometry.size.height * 0.1)
             }
         }
     }

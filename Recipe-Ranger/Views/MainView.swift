@@ -12,6 +12,7 @@ struct MainView: View {
         }
     }
     @State private var selectedTab = 0
+    @State private var recipesSelection: Int = 0
     @Environment(\.managedObjectContext) private var viewContext
 
     @FetchRequest(
@@ -34,32 +35,38 @@ struct MainView: View {
                 
                 VStack {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 20) {
+                        Button("My Recipes") {
+                            recipesSelection = 1
+                            selectedTab = 1
+                        }
+                            .font(.headline)
+                            .frame(width: 155, height: 65)
+                            .background(Color.blue)
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
+                        Button("Explore") {
+                            recipesSelection = 0
+                            selectedTab = 1
+                        }
+                            .font(.headline)
+                            .frame(width: 155, height: 65)
+                            .background(Color.blue)
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
                         Button("Recipe Ranger AI") { selectedTab = 2 }
                             .font(.headline)
-                            .frame(width: 150, height: 50)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
-                        Button("My Recipes")       { selectedTab = 1 }
-                            .font(.headline)
-                            .frame(width: 150, height: 50)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
-                        Button("Explore")          { selectedTab = 1 }
-                            .font(.headline)
-                            .frame(width: 150, height: 50)
+                            .frame(width: 155, height: 65)
                             .background(Color.blue)
                             .foregroundColor(.white)
                             .cornerRadius(8)
                         Button("Shopping List")    { selectedTab = 3 }
                             .font(.headline)
-                            .frame(width: 150, height: 50)
+                            .frame(width: 150, height: 65)
                             .background(Color.blue)
                             .foregroundColor(.white)
                             .cornerRadius(8)
                     }
-                    .padding(.top, 575)
+                    .padding(.top, 520)
                     .padding(.horizontal)
                 }
             }
@@ -68,7 +75,7 @@ struct MainView: View {
                 Label("Home", systemImage: "house")
             }
 
-            RecipesView()
+            RecipesView(selection: $recipesSelection)
             .tag(1)
             .tabItem {
                 Label("Recipes", systemImage: "magnifyingglass")

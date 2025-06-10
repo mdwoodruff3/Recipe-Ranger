@@ -6,17 +6,102 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct RecipesView: View {
+    @Binding var selection: Int
+    private let segmentFont = UIFont.systemFont(ofSize: 18, weight: .medium)
+    @Environment(\.colorScheme) private var colorScheme
+
+    private func configureSegmentedControlAppearance() {
+        if colorScheme == .light {
+            UISegmentedControl.appearance().backgroundColor = UIColor.white
+            UISegmentedControl.appearance().selectedSegmentTintColor = UIColor.white
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.white, .font: segmentFont],
+              for: .normal
+            )
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.black, .font: segmentFont],
+              for: .selected
+            )
+        } else {
+            let bg = UIColor(white: 0.2, alpha: 1)
+            UISegmentedControl.appearance().backgroundColor = bg
+            UISegmentedControl.appearance().selectedSegmentTintColor = bg
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.darkGray, .font: segmentFont],
+              for: .normal
+            )
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.white, .font: segmentFont],
+              for: .selected
+            )
+        }
+    }
+
+    init(selection: Binding<Int>) {
+        self._selection = selection
+    }
+
+    private var activeColor: Color {
+        Color.accentColor
+    }
+
     var body: some View {
-        ZStack {
-            Image("LandingBackground")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-            VStack {
-                Text("Recipes")
+        GeometryReader { geometry in
+            ZStack {
+                Image("LandingBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                VStack {
+                    Picker("", selection: $selection) {
+                        Text("Explore Recipes").tag(0)
+                        Text("My Recipes").tag(1)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding(.horizontal)
+                    .padding(.vertical, geometry.size.height * 0.01)
+                    .frame(height: geometry.size.height * 0.08)
+
+                    TabView(selection: $selection) {
+                        ZStack {
+                            Color(UIColor.tertiarySystemBackground)
+                            Text("Explore Recipes")
+                        }
+                        .cornerRadius(30)
+                        .padding(.horizontal)
+                        .tag(0)
+                        ZStack {
+                            Color(UIColor.tertiarySystemBackground)
+                            Text("My Recipes")
+                        }
+                        .cornerRadius(30)
+                        .padding(.horizontal)
+                        .tag(1)
+                    }
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                    .frame(height: geometry.size.height * 0.85)
+                    .frame(maxWidth: .infinity)
+                }
+                .offset(y: -geometry.size.height * 0.1)
+                .onAppear { configureSegmentedControlAppearance() }
+                .onChange(of: colorScheme) { _ in configureSegmentedControlAppearance() }
             }
         }
     }
 }
+
+#if DEBUG
+struct RecipesView_Previews: PreviewProvider {
+    static var previews: some View {
+        Group {
+            RecipesView(selection: .constant(0))
+                .preferredColorScheme(.light)
+            RecipesView(selection: .constant(0))
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+#endif
