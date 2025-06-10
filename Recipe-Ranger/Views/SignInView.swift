@@ -18,14 +18,14 @@ struct SignInView: View {
                     .scaledToFit()
                     .frame(maxWidth: 300)
                     .padding(.top, 3)
-
+                
                 Spacer()
                 Spacer()
                 Spacer()
                 Spacer()
-
+                
                 // Google Sign-In button
-                Button(action: { isSignedIn = true }) {
+                Button(action: withAnimation{ {isSignedIn = true }}) {
                     HStack {
                         Image("GoogleLogo") // Add a GoogleIcon asset in Assets.xcassets
                             .resizable()
@@ -41,9 +41,9 @@ struct SignInView: View {
                     .shadow(radius: 3)
                 }
                 .padding(.horizontal)
-
+                
                 // Apple Sign-In button
-                Button(action: { isSignedIn = true }) {
+                Button(action: withAnimation{ {isSignedIn = true }}) {
                     HStack {
                         Image(systemName: "applelogo")
                             .font(.title2)
@@ -57,9 +57,9 @@ struct SignInView: View {
                     .cornerRadius(8)
                 }
                 .padding(.horizontal)
-
+                
                 // Continue locally button
-                Button(action: { isSignedIn = true }) {
+                Button(action: withAnimation{ {isSignedIn = true }}) {
                     Text("Continue Fully Locally")
                         .font(.headline)
                         .foregroundColor(.white)

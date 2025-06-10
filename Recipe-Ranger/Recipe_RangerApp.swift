@@ -10,17 +10,18 @@ import CoreData
 
 @main
 struct Recipe_RangerApp: App {
-    let persistenceController = PersistenceController.shared
-    @State private var isSignedIn = false
+  let persistenceController = PersistenceController.shared
+  @State private var isSignedIn = false
 
-    var body: some Scene {
-        WindowGroup {
-            if isSignedIn {
-                HomeView()
-                    .environment(\.managedObjectContext, persistenceController.container.viewContext)
-            } else {
-                SignInView(isSignedIn: $isSignedIn)
-            }
-        }
+  var body: some Scene {
+    WindowGroup {
+      if isSignedIn {
+          MainView()
+          .environment(\.managedObjectContext,
+                       persistenceController.container.viewContext)
+      } else {
+        SignInView(isSignedIn: $isSignedIn)
+      }
     }
+  }
 }
