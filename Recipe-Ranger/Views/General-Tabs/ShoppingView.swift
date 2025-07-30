@@ -27,6 +27,11 @@ struct ShoppingView: View {
     @State private var showingAddItemSheet = false
     @State private var isSelectionMode = false
     @State private var selectedItems: Set<ShoppingItem> = []
+    @State private var itemsBeingCompleted: Set<ShoppingItem> = []
+    @State private var completionTimers: [ObjectIdentifier: Timer] = [:]
+    @State private var itemsBeingUncompleted: Set<ShoppingItem> = []
+    @State private var uncompletionTimers: [ObjectIdentifier: Timer] = [:]
+    @State private var keyboardHeight: CGFloat = 0
     
     var body: some View {
         ZStack {
@@ -40,7 +45,7 @@ struct ShoppingView: View {
                 Text("Shopping List")
                     .font(.largeTitle)
                     .fontWeight(.bold)
-                    .foregroundColor(.primary)
+                    .foregroundColor(Color(UIColor.label))
                     .padding(.top, 60)
                     .padding(.bottom, 8)
                 
@@ -54,8 +59,12 @@ struct ShoppingView: View {
                                     item: item,
                                     isSelectionMode: isSelectionMode,
                                     isSelected: selectedItems.contains(item),
+                                    isBeingCompleted: itemsBeingCompleted.contains(item),
                                     onToggleComplete: {
                                         toggleItemCompletion(item)
+                                    },
+                                    onCancelCompletion: {
+                                        cancelItemCompletion(item)
                                     },
                                     onDelete: {
                                         deleteItem(item)
@@ -81,9 +90,19 @@ struct ShoppingView: View {
                                         .padding(.vertical, 8)
                                 } else {
                                     ForEach(completedItems, id: \.self) { item in
-                                        CompletedItemRow(item: item, onDelete: {
-                                            deleteItem(item)
-                                        })
+                                        CompletedItemRow(
+                                            item: item,
+                                            isBeingUncompleted: itemsBeingUncompleted.contains(item),
+                                            onUncomplete: {
+                                                toggleItemUncomplete(item)
+                                            },
+                                            onCancelUncomplete: {
+                                                cancelItemUncomplete(item)
+                                            },
+                                            onDelete: {
+                                                deleteItem(item)
+                                            }
+                                        )
                                     }
                                     .onDelete(perform: deleteCompletedItems)
                                     
@@ -129,7 +148,8 @@ struct ShoppingView: View {
                         .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
                 )
                 .padding(.horizontal, 16)
-                .padding(.bottom, 80)
+                .padding(.bottom, keyboardHeight > 0 ? keyboardHeight - 135 : 80)
+                .animation(.easeInOut(duration: 0.3), value: keyboardHeight)
             }
         }
         .sheet(isPresented: $showingAddItemSheet) {
@@ -151,17 +171,86 @@ struct ShoppingView: View {
                 }
             }
         }
+        .onAppear {
+            setupKeyboardObservers()
+        }
+        .onDisappear {
+            removeKeyboardObservers()
+            // Clean up any running timers
+            for timer in completionTimers.values {
+                timer.invalidate()
+            }
+            for timer in uncompletionTimers.values {
+                timer.invalidate()
+            }
+            completionTimers.removeAll()
+            uncompletionTimers.removeAll()
+            itemsBeingCompleted.removeAll()
+            itemsBeingUncompleted.removeAll()
+        }
     }
     
     
     private func toggleItemCompletion(_ item: ShoppingItem) {
-        withAnimation {
-            item.isCompleted.toggle()
-            if item.isCompleted {
-                item.dateCompleted = Date()
-            } else {
+        // If item is already being completed, cancel it
+        if itemsBeingCompleted.contains(item) {
+            cancelItemCompletion(item)
+            return
+        }
+        
+        // If item is already completed, uncomplete it immediately
+        if item.isCompleted {
+            withAnimation {
+                item.isCompleted = false
                 item.dateCompleted = nil
+                
+                do {
+                    try viewContext.save()
+                } catch {
+                    print("Error updating item: \(error)")
+                }
             }
+            return
+        }
+        
+        // Start completion animation
+        withAnimation(.easeInOut(duration: 0.3)) {
+            itemsBeingCompleted.insert(item)
+        }
+        
+        // Add haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // Set timer for actual completion
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { _ in
+            completeItem(item)
+        }
+        
+        completionTimers[ObjectIdentifier(item)] = timer
+    }
+    
+    private func cancelItemCompletion(_ item: ShoppingItem) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            itemsBeingCompleted.remove(item)
+        }
+        
+        // Cancel the timer
+        if let timer = completionTimers[ObjectIdentifier(item)] {
+            timer.invalidate()
+            completionTimers.removeValue(forKey: ObjectIdentifier(item))
+        }
+        
+        // Add haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+    }
+    
+    private func completeItem(_ item: ShoppingItem) {
+        withAnimation {
+            item.isCompleted = true
+            item.dateCompleted = Date()
+            itemsBeingCompleted.remove(item)
             
             do {
                 try viewContext.save()
@@ -169,6 +258,79 @@ struct ShoppingView: View {
                 print("Error updating item: \(error)")
             }
         }
+        
+        // Clean up timer
+        completionTimers.removeValue(forKey: ObjectIdentifier(item))
+        
+        // Add completion haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+        impactFeedback.impactOccurred()
+    }
+    
+    private func toggleItemUncomplete(_ item: ShoppingItem) {
+        // If item is already being uncompleted, cancel it
+        if itemsBeingUncompleted.contains(item) {
+            cancelItemUncomplete(item)
+            return
+        }
+        
+        // If item is not completed, do nothing
+        if !item.isCompleted {
+            return
+        }
+        
+        // Start uncomplete animation
+        withAnimation(.easeInOut(duration: 0.3)) {
+            itemsBeingUncompleted.insert(item)
+        }
+        
+        // Add haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // Set timer for actual uncomplete
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { _ in
+            uncompleteItem(item)
+        }
+        
+        uncompletionTimers[ObjectIdentifier(item)] = timer
+    }
+    
+    private func cancelItemUncomplete(_ item: ShoppingItem) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            itemsBeingUncompleted.remove(item)
+        }
+        
+        // Cancel the timer
+        if let timer = uncompletionTimers[ObjectIdentifier(item)] {
+            timer.invalidate()
+            uncompletionTimers.removeValue(forKey: ObjectIdentifier(item))
+        }
+        
+        // Add haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+    }
+    
+    private func uncompleteItem(_ item: ShoppingItem) {
+        withAnimation {
+            item.isCompleted = false
+            item.dateCompleted = nil
+            itemsBeingUncompleted.remove(item)
+            
+            do {
+                try viewContext.save()
+            } catch {
+                print("Error updating item: \(error)")
+            }
+        }
+        
+        // Clean up timer
+        uncompletionTimers.removeValue(forKey: ObjectIdentifier(item))
+        
+        // Add uncomplete haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+        impactFeedback.impactOccurred()
     }
     
     private func deleteItem(_ item: ShoppingItem) {
@@ -273,73 +435,150 @@ struct ShoppingView: View {
             }
         }
     }
+    
+    /// Set up keyboard observers to track keyboard height
+    private func setupKeyboardObservers() {
+        NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillShowNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            if let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+                keyboardHeight = keyboardFrame.height
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            keyboardHeight = 0
+        }
+    }
+    
+    /// Remove keyboard observers
+    private func removeKeyboardObservers() {
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
 }
 
 struct ShoppingItemRow: View {
     let item: ShoppingItem
     let isSelectionMode: Bool
     let isSelected: Bool
+    let isBeingCompleted: Bool
     let onToggleComplete: () -> Void
+    let onCancelCompletion: () -> Void
     let onDelete: () -> Void
     let onLongPress: () -> Void
     let onToggleSelection: () -> Void
     
+    @State private var animationProgress: CGFloat = 0
+    
     var body: some View {
-        HStack(spacing: 12) {
-            // Selection checkbox or complete button
-            if isSelectionMode {
-                Button(action: onToggleSelection) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundColor(isSelected ? .blue : .gray)
+        ZStack {
+            HStack(spacing: 12) {
+                // Selection checkbox or complete button
+                if isSelectionMode {
+                    Button(action: onToggleSelection) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title2)
+                            .foregroundColor(isSelected ? .blue : .gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    Button(action: onToggleComplete) {
+                        Image(systemName: isBeingCompleted ? "checkmark.circle.fill" : (item.isCompleted ? "checkmark.circle.fill" : "circle"))
+                            .font(.title2)
+                            .foregroundColor(isBeingCompleted ? .green : (item.isCompleted ? .green : .gray))
+                            .scaleEffect(isBeingCompleted ? 1.2 : 1.0)
+                            .animation(.easeInOut(duration: 0.3), value: isBeingCompleted)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
-                .buttonStyle(PlainButtonStyle())
-            } else {
-                Button(action: onToggleComplete) {
-                    Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundColor(item.isCompleted ? .green : .gray)
+                
+                // Item Details
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(formatItemName(item))
+                        .font(.body)
+                        .strikethrough(item.isCompleted || isBeingCompleted)
+                        .foregroundColor(item.isCompleted ? .secondary : (isBeingCompleted ? .green : .primary))
+                    
+                    // Show group name if item belongs to a group
+                    if let group = item.group, let groupName = group.name {
+                        Text(groupName)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.blue.opacity(0.1))
+                            .cornerRadius(8)
+                    }
+                    
+                    // Show "Tap to cancel" message during completion
+                    if isBeingCompleted {
+                        Text("Tap to cancel")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                            .opacity(0.8)
+                    }
                 }
-                .buttonStyle(PlainButtonStyle())
+                
+                Spacer()
+                
+                // Delete Button (hidden in selection mode)
+                if !isSelectionMode && !isBeingCompleted {
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                            .foregroundColor(.red)
+                            .font(.body)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.vertical, 4)
+            .background(isSelected ? Color.blue.opacity(0.1) : Color.clear)
+            .cornerRadius(8)
+            .onLongPressGesture {
+                if !isSelectionMode && !isBeingCompleted {
+                    onLongPress()
+                }
+            }
+            .onTapGesture {
+                if isBeingCompleted {
+                    onCancelCompletion()
+                }
             }
             
-            // Item Details
-            VStack(alignment: .leading, spacing: 2) {
-                Text(formatItemName(item))
-                    .font(.body)
-                    .strikethrough(item.isCompleted)
-                    .foregroundColor(item.isCompleted ? .secondary : .primary)
-                
-                // Show group name if item belongs to a group
-                if let group = item.group, let groupName = group.name {
-                    Text(groupName)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.1))
+            // Completion animation overlay
+            if isBeingCompleted {
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [
+                                    Color.green.opacity(0.3),
+                                    Color.green.opacity(0.6),
+                                    Color.green.opacity(0.3)
+                                ]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: geometry.size.width * animationProgress)
+                        .animation(.linear(duration: 1.5), value: animationProgress)
                         .cornerRadius(8)
                 }
-            }
-            
-            Spacer()
-            
-            // Delete Button (hidden in selection mode)
-            if !isSelectionMode {
-                Button(action: onDelete) {
-                    Image(systemName: "trash")
-                        .foregroundColor(.red)
-                        .font(.body)
-                }
-                .buttonStyle(PlainButtonStyle())
+                .allowsHitTesting(false)
             }
         }
-        .padding(.vertical, 4)
-        .background(isSelected ? Color.blue.opacity(0.1) : Color.clear)
-        .cornerRadius(8)
-        .onLongPressGesture {
-            if !isSelectionMode {
-                onLongPress()
+        .onChange(of: isBeingCompleted) { newValue in
+            if newValue {
+                animationProgress = 1.0
+            } else {
+                animationProgress = 0.0
             }
         }
     }
@@ -357,37 +596,94 @@ struct ShoppingItemRow: View {
 
 struct CompletedItemRow: View {
     let item: ShoppingItem
+    let isBeingUncompleted: Bool
+    let onUncomplete: () -> Void
+    let onCancelUncomplete: () -> Void
     let onDelete: () -> Void
     
+    @State private var animationProgress: CGFloat = 0
+    
     var body: some View {
-        HStack {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(.green)
-                .font(.body)
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(formatItemName(item))
-                    .font(.body)
-                    .strikethrough()
-                    .foregroundColor(.secondary)
+        ZStack {
+            HStack {
+                Button(action: onUncomplete) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(isBeingUncompleted ? .blue : .green)
+                        .font(.body)
+                        .scaleEffect(isBeingUncompleted ? 0.8 : 1.0)
+                        .animation(.easeInOut(duration: 0.3), value: isBeingUncompleted)
+                }
+                .buttonStyle(PlainButtonStyle())
                 
-                if let dateCompleted = item.dateCompleted {
-                    Text("Completed \(dateCompleted, style: .date)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(formatItemName(item))
+                        .font(.body)
+                        .strikethrough(!isBeingUncompleted)
+                        .foregroundColor(isBeingUncompleted ? .blue : .secondary)
+                    
+                    if let dateCompleted = item.dateCompleted, !isBeingUncompleted {
+                        Text("Completed \(dateCompleted, style: .date)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    
+                    // Show "Tap to cancel" message during uncomplete
+                    if isBeingUncompleted {
+                        Text("Tap to cancel")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                            .opacity(0.8)
+                    }
+                }
+                
+                Spacer()
+                
+                if !isBeingUncompleted {
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                            .foregroundColor(.red)
+                            .font(.caption)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.vertical, 2)
+            .onTapGesture {
+                if isBeingUncompleted {
+                    onCancelUncomplete()
                 }
             }
             
-            Spacer()
-            
-            Button(action: onDelete) {
-                Image(systemName: "trash")
-                    .foregroundColor(.red)
-                    .font(.caption)
+            // Uncomplete animation overlay
+            if isBeingUncompleted {
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [
+                                    Color.blue.opacity(0.3),
+                                    Color.blue.opacity(0.6),
+                                    Color.blue.opacity(0.3)
+                                ]),
+                                startPoint: .trailing,
+                                endPoint: .leading
+                            )
+                        )
+                        .frame(width: geometry.size.width * animationProgress)
+                        .animation(.linear(duration: 1.5), value: animationProgress)
+                        .cornerRadius(8)
+                        .offset(x: geometry.size.width * (1 - animationProgress))
+                }
+                .allowsHitTesting(false)
             }
-            .buttonStyle(PlainButtonStyle())
         }
-        .padding(.vertical, 2)
+        .onChange(of: isBeingUncompleted) { newValue in
+            if newValue {
+                animationProgress = 1.0
+            } else {
+                animationProgress = 0.0
+            }
+        }
     }
     
     private func formatItemName(_ item: ShoppingItem) -> String {
@@ -455,136 +751,146 @@ struct AddItemBottomSheet: View {
     @State private var recentlyAdded: [String] = []
     @State private var currentGroup: ShoppingGroup?
     @State private var addedItemsInSession: [ShoppingItem] = []
+    @State private var keyboardHeight: CGFloat = 0
     
     @FocusState private var isItemNameFocused: Bool
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                // Form Section
-                VStack(spacing: 20) {
-                    // Item Name
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Item Name")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                        
-                        TextField("Enter item name...", text: $itemName)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .focused($isItemNameFocused)
-                    }
-                    
-                    // Quantity and Unit Row
-                    HStack(spacing: 16) {
-                        // Quantity
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Form Section
+                    VStack(spacing: 20) {
+                        // Item Name
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Quantity")
+                            Text("Item Name")
                                 .font(.headline)
                                 .foregroundColor(.primary)
                             
-                            TextField("Amount", text: $quantity)
+                            TextField("Enter item name...", text: $itemName)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
-                                .keyboardType(.decimalPad)
+                                .focused($isItemNameFocused)
                         }
-                        .frame(maxWidth: .infinity)
                         
-                        // Unit
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Unit")
-                                .font(.headline)
-                                .foregroundColor(.primary)
-                            
-                            Button(action: { showingUnitPicker = true }) {
-                                HStack {
-                                    Text(selectedUnit.rawValue)
-                                        .foregroundColor(.primary)
-                                    Spacer()
-                                    Image(systemName: "chevron.down")
-                                        .foregroundColor(.secondary)
-                                        .font(.caption)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.secondary.opacity(0.1))
-                                .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
-                                )
+                        // Quantity and Unit Row
+                        HStack(spacing: 16) {
+                            // Quantity
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Quantity")
+                                    .font(.headline)
+                                    .foregroundColor(.primary)
+                                
+                                TextField("Amount", text: $quantity)
+                                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                                    .keyboardType(.decimalPad)
                             }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                
-                // Action Buttons
-                VStack(spacing: 12) {
-                    // Add Item Button
-                    Button(action: addItem) {
-                        HStack {
-                            Image(systemName: "plus")
-                            Text("Add Item")
-                        }
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color.accentColor)
-                        .cornerRadius(12)
-                    }
-                    .disabled(itemName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    
-                    // Add Another Button (if items have been added)
-                    if !recentlyAdded.isEmpty {
-                        Button(action: addAnother) {
-                            HStack {
-                                Image(systemName: "plus.circle")
-                                Text("Add Another")
-                            }
-                            .font(.subheadline)
-                            .foregroundColor(.accentColor)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.accentColor.opacity(0.1))
-                            .cornerRadius(8)
+                            
+                            // Unit
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Unit")
+                                    .font(.headline)
+                                    .foregroundColor(.primary)
+                                
+                                Button(action: { showingUnitPicker = true }) {
+                                    HStack {
+                                        Text(selectedUnit.rawValue)
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                        Image(systemName: "chevron.down")
+                                            .foregroundColor(.secondary)
+                                            .font(.caption)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.secondary.opacity(0.1))
+                                    .cornerRadius(8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                                    )
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
+                    
+                    // Action Buttons
+                    VStack(spacing: 12) {
+                        // Add Item Button
+                        Button(action: addItem) {
+                            HStack {
+                                Image(systemName: "plus")
+                                Text("Add Item")
+                            }
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(Color.accentColor)
+                            .cornerRadius(12)
                         }
                         .disabled(itemName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 30)
-                
-                // Recently Added Section
-                if !recentlyAdded.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Recently Added")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 20)
                         
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(recentlyAdded, id: \.self) { item in
-                                    Text(item)
-                                        .font(.caption)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(Color.green.opacity(0.2))
-                                        .foregroundColor(.green)
-                                        .cornerRadius(16)
+                        // Add Another Button (if items have been added)
+                        if !recentlyAdded.isEmpty {
+                            Button(action: addAnother) {
+                                HStack {
+                                    Image(systemName: "plus.circle")
+                                    Text("Add Another")
                                 }
+                                .font(.subheadline)
+                                .foregroundColor(.accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.accentColor.opacity(0.1))
+                                .cornerRadius(8)
                             }
-                            .padding(.horizontal, 20)
+                            .disabled(itemName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
-                    .padding(.top, 20)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 30)
+                    
+                    // Recently Added Section
+                    if !recentlyAdded.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Recently Added")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 20)
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(recentlyAdded, id: \.self) { item in
+                                        Text(item)
+                                            .font(.caption)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(Color.green.opacity(0.2))
+                                            .foregroundColor(.green)
+                                            .cornerRadius(16)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                        }
+                        .padding(.top, 20)
+                    }
+                    
+                    // Bottom spacing to account for keyboard
+                    Spacer(minLength: keyboardHeight > 0 ? 20 : 40)
                 }
-                
-                Spacer()
             }
             .background(Color(.systemGroupedBackground))
+            .safeAreaInset(edge: .bottom) {
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(height: keyboardHeight)
+            }
+            .animation(.easeInOut(duration: 0.3), value: keyboardHeight)
             .navigationTitle("Add Items")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -604,6 +910,10 @@ struct AddItemBottomSheet: View {
         }
         .onAppear {
             isItemNameFocused = true
+            setupKeyboardObservers()
+        }
+        .onDisappear {
+            removeKeyboardObservers()
         }
         .sheet(isPresented: $showingUnitPicker) {
             UnitPickerView(selectedUnit: $selectedUnit)
@@ -677,6 +987,33 @@ struct AddItemBottomSheet: View {
             return "\(quantityString) \(unit.rawValue) \(name)"
         }
         return name
+    }
+    
+    /// Set up keyboard observers to track keyboard height
+    private func setupKeyboardObservers() {
+        NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillShowNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            if let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+                keyboardHeight = keyboardFrame.height
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            keyboardHeight = 0
+        }
+    }
+    
+    /// Remove keyboard observers
+    private func removeKeyboardObservers() {
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillHideNotification, object: nil)
     }
 }
 

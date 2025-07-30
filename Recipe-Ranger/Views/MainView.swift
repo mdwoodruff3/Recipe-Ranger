@@ -1,16 +1,7 @@
 import SwiftUI
 import CoreData
-import UIKit
+
 struct MainView: View {
-    init() {
-        let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithTransparentBackground()
-        tabBarAppearance.shadowColor = .clear
-        UITabBar.appearance().standardAppearance = tabBarAppearance
-        if #available(iOS 15.0, *) {
-            UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
-        }
-    }
     @State private var selectedTab = 0
     @State private var recipesSelection: Int = 0
     @Environment(\.managedObjectContext) private var viewContext
@@ -99,6 +90,7 @@ struct MainView: View {
                 Label("Personal", systemImage: "person")
             }
         }
+        .background(.regularMaterial)
     }
 }
 
