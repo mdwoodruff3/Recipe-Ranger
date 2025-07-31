@@ -67,17 +67,25 @@ struct RecipesView: View {
 
                     TabView(selection: $selection) {
                         ZStack {
-                            Color(UIColor.tertiarySystemBackground)
                             Text("Explore Recipes")
                         }
-                        .cornerRadius(30)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(.ultraThinMaterial)
+                                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+                        )
                         .padding(.horizontal)
                         .tag(0)
                         ZStack {
-                            Color(UIColor.tertiarySystemBackground)
                             Text("My Recipes")
                         }
-                        .cornerRadius(30)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(.ultraThinMaterial)
+                                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+                        )
                         .padding(.horizontal)
                         .tag(1)
                     }
