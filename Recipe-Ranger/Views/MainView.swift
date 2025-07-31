@@ -30,32 +30,35 @@ struct MainView: View {
                             recipesSelection = 1
                             selectedTab = 1
                         }
-                            .font(.headline)
-                            .frame(width: 155, height: 65)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                        .font(.headline)
+                        .frame(width: 155, height: 65)
+                        .foregroundColor(.white)
+                        .cornerRadius(6)
+                        .glassEffect()
+                        
                         Button("Explore") {
                             recipesSelection = 0
                             selectedTab = 1
                         }
-                            .font(.headline)
-                            .frame(width: 155, height: 65)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                        .font(.headline)
+                        .frame(width: 155, height: 65)
+                        .foregroundColor(.white)
+                        .cornerRadius(6)
+                        .glassEffect()
+                        
                         Button("Recipe Ranger AI") { selectedTab = 2 }
-                            .font(.headline)
-                            .frame(width: 155, height: 65)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                        .font(.headline)
+                        .frame(width: 155, height: 65)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                        .glassEffect()
+                        
                         Button("Shopping List")    { selectedTab = 3 }
-                            .font(.headline)
-                            .frame(width: 150, height: 65)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                        .font(.headline)
+                        .frame(width: 150, height: 65)
+                        .foregroundColor(.white)
+                        .cornerRadius(6)
+                        .glassEffect()
                     }
                     .padding(.top, 520)
                     .padding(.horizontal)
@@ -91,6 +94,20 @@ struct MainView: View {
             }
         }
         .background(.regularMaterial)
+    }
+}
+
+extension View {
+    func glassEffect() -> some View {
+        self.background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(.regularMaterial.opacity(0.8))
+                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(.white.opacity(0.2), lineWidth: 1)
+        )
     }
 }
 

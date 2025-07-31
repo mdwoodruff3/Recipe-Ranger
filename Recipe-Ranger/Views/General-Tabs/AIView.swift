@@ -72,8 +72,8 @@ struct AIView: View {
                                         .id("streaming")
                                 }
                             }
+                            .padding(.top, 20)
                             .padding(.horizontal, 20)
-                            .padding(.top, 60)
                             .padding(.bottom, 20)
                         }
                         .background(
@@ -125,12 +125,8 @@ struct AIView: View {
                     HStack(spacing: 12) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(Color(.systemBackground))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(Color(.systemGray4), lineWidth: 1)
-                                )
-                                .frame(minHeight: 44)
+                                .fill(.clear)
+                                .glassEffect()
                             
                             TextField("Ask about recipes or editing…", text: $inputText, axis: .vertical)
                                 .padding(8)
@@ -141,7 +137,7 @@ struct AIView: View {
                         .onTapGesture {
                             isTextFieldFocused = true
                         }
-                        .frame(minHeight: 44, maxHeight: 75)
+                        .frame(maxHeight: 60)
                         
                         Button(action: sendMessage) {
                             Image(systemName: "paperplane.fill")
@@ -154,8 +150,8 @@ struct AIView: View {
                         .disabled(inputText.isEmpty || session == nil)
                         .frame(minWidth: 44, minHeight: 44)
                     }
-                    .padding(.horizontal)
-                    .padding(.bottom, keyboardHeight > 0 ? keyboardHeight - 135 : 100)
+                    .padding(.horizontal, 7)
+                    .padding(.bottom, keyboardHeight > 0 ? keyboardHeight - 135 : 80)
                     .animation(.easeInOut(duration: 0.3), value: keyboardHeight)
                 }
             }
@@ -231,7 +227,7 @@ struct AIView: View {
     @ViewBuilder
     private func messageBubble(for message: ChatMessage) -> some View {
         HStack {
-            if message.role == .assistant || message.role == .system { Spacer() }
+            if message.role == .user { Spacer() }
             
             Group {
                 if message.role == .assistant {
@@ -252,7 +248,7 @@ struct AIView: View {
             .cornerRadius(16)
             .shadow(color: Color.black.opacity(0.1), radius: 2, x: 0, y: 1)
             
-            if message.role == .user { Spacer() }
+            if message.role == .assistant || message.role == .system { Spacer() }
         }
     }
 
