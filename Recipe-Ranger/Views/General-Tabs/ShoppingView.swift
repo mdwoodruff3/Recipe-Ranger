@@ -32,124 +32,179 @@ struct ShoppingView: View {
     @State private var itemsBeingUncompleted: Set<ShoppingItem> = []
     @State private var uncompletionTimers: [ObjectIdentifier: Timer] = [:]
     @State private var keyboardHeight: CGFloat = 0
+    @State private var selection: Int = 0
+    @Environment(\.colorScheme) private var colorScheme
+    private let segmentFont = UIFont.systemFont(ofSize: 22, weight: .medium)
+    
+    private func configureSegmentedControlAppearance() {
+        if colorScheme == .light {
+            UISegmentedControl.appearance().backgroundColor = UIColor.white
+            UISegmentedControl.appearance().selectedSegmentTintColor = UIColor.white
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.white, .font: segmentFont],
+              for: .normal
+            )
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.black, .font: segmentFont],
+              for: .selected
+            )
+        } else {
+            let bg = UIColor(white: 0.2, alpha: 1)
+            UISegmentedControl.appearance().backgroundColor = bg
+            UISegmentedControl.appearance().selectedSegmentTintColor = bg
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.darkGray, .font: segmentFont],
+              for: .normal
+            )
+            UISegmentedControl.appearance().setTitleTextAttributes(
+              [.foregroundColor: UIColor.white, .font: segmentFont],
+              for: .selected
+            )
+        }
+    }
     
     var body: some View {
-        ZStack {
-            Image("LandingBackground")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-            
-            VStack(spacing: 0) {
-                // Header with proper top padding
-                Text("Shopping List")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                    .foregroundColor(Color(UIColor.label))
-                    .padding(.top, 60)
-                    .padding(.bottom, 8)
+        GeometryReader { geometry in
+            ZStack {
+                Image("LandingBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
                 
-                // Scrollable content area with frosted background
-                VStack(spacing: 0) {
-                    // Scrollable List for active and completed items
-                    List {
-                        Section("Shopping List (\(activeItems.count))") {
-                            ForEach(activeItems, id: \.self) { item in
-                                ShoppingItemRow(
-                                    item: item,
-                                    isSelectionMode: isSelectionMode,
-                                    isSelected: selectedItems.contains(item),
-                                    isBeingCompleted: itemsBeingCompleted.contains(item),
-                                    onToggleComplete: {
-                                        toggleItemCompletion(item)
-                                    },
-                                    onCancelCompletion: {
-                                        cancelItemCompletion(item)
-                                    },
-                                    onDelete: {
-                                        deleteItem(item)
-                                    },
-                                    onLongPress: {
-                                        enterSelectionMode(with: item)
-                                    },
-                                    onToggleSelection: {
-                                        toggleItemSelection(item)
-                                    }
-                                )
-                            }
-                            .onDelete(perform: deleteActiveItems)
-                        }
-                        
-                        // Completed Items Section - Always show
-                        Section {
-                            DisclosureGroup("Completed Items (\(completedItems.count))", isExpanded: $showingCompletedItems) {
-                                if completedItems.isEmpty {
-                                    Text("No completed items")
-                                        .foregroundColor(.secondary)
-                                        .font(.subheadline)
-                                        .padding(.vertical, 8)
-                                } else {
-                                    ForEach(completedItems, id: \.self) { item in
-                                        CompletedItemRow(
+                VStack {
+                    Picker("", selection: $selection) {
+                        Text("Active Items").tag(0)
+                        Text("Completed Items").tag(1)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding(.horizontal)
+                    .padding(.vertical, geometry.size.height * 0.01)
+                    .frame(height: 30)
+                    .font(.system(size: 22, weight: .medium))
+
+                    TabView(selection: $selection) {
+                        VStack(spacing: 0) {
+                            // Scrollable List for active items
+                            List {
+                                Section("Active Items (\(activeItems.count))") {
+                                    ForEach(activeItems, id: \.self) { item in
+                                        ShoppingItemRow(
                                             item: item,
-                                            isBeingUncompleted: itemsBeingUncompleted.contains(item),
-                                            onUncomplete: {
-                                                toggleItemUncomplete(item)
+                                            isSelectionMode: isSelectionMode,
+                                            isSelected: selectedItems.contains(item),
+                                            isBeingCompleted: itemsBeingCompleted.contains(item),
+                                            onToggleComplete: {
+                                                toggleItemCompletion(item)
                                             },
-                                            onCancelUncomplete: {
-                                                cancelItemUncomplete(item)
+                                            onCancelCompletion: {
+                                                cancelItemCompletion(item)
                                             },
                                             onDelete: {
                                                 deleteItem(item)
+                                            },
+                                            onLongPress: {
+                                                enterSelectionMode(with: item)
+                                            },
+                                            onToggleSelection: {
+                                                toggleItemSelection(item)
                                             }
                                         )
                                     }
-                                    .onDelete(perform: deleteCompletedItems)
-                                    
-                                    Button("Clear All Completed") {
-                                        clearAllCompleted()
-                                    }
-                                    .foregroundColor(.red)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
+                                    .onDelete(perform: deleteActiveItems)
                                 }
                             }
+                            .scrollContentBackground(.hidden)
+                            .frame(maxHeight: .infinity)
+                            
+                            // Spacer between content and button
+                            Spacer().frame(height: 16)
+                            
+                            // Fixed Add Button at bottom
+                            Button(action: {
+                                showingAddItemSheet = true
+                            }) {
+                                HStack {
+                                    Image(systemName: "plus")
+                                        .font(.title2)
+                                        .fontWeight(.semibold)
+                                    Text("Add Item")
+                                        .font(.headline)
+                                }
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(Color.accentColor)
+                                .cornerRadius(12)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 20)
                         }
-                    }
-                    .scrollContentBackground(.hidden)
-                    .frame(maxHeight: .infinity)
-                    
-                    // Spacer between content and button
-                    Spacer().frame(height: 16)
-                    
-                    // Fixed Add Button at bottom
-                    Button(action: {
-                        showingAddItemSheet = true
-                    }) {
-                        HStack {
-                            Image(systemName: "plus")
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                            Text("Add Item")
-                                .font(.headline)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(.ultraThinMaterial)
+                                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+                        )
+                        .padding(.horizontal)
+                        .tag(0)
+                        
+                        // Completed Items Tab
+                        VStack(spacing: 0) {
+                            List {
+                                Section("Completed Items (\(completedItems.count))") {
+                                    if completedItems.isEmpty {
+                                        Text("No completed items")
+                                            .foregroundColor(.secondary)
+                                            .font(.subheadline)
+                                            .padding(.vertical, 8)
+                                    } else {
+                                        ForEach(completedItems, id: \.self) { item in
+                                            CompletedItemRow(
+                                                item: item,
+                                                isBeingUncompleted: itemsBeingUncompleted.contains(item),
+                                                onUncomplete: {
+                                                    toggleItemUncomplete(item)
+                                                },
+                                                onCancelUncomplete: {
+                                                    cancelItemUncomplete(item)
+                                                },
+                                                onDelete: {
+                                                    deleteItem(item)
+                                                }
+                                            )
+                                        }
+                                        .onDelete(perform: deleteCompletedItems)
+                                        
+                                        Button("Clear All Completed") {
+                                            clearAllCompleted()
+                                        }
+                                        .foregroundColor(.red)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                    }
+                                }
+                            }
+                            .scrollContentBackground(.hidden)
                         }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color.accentColor)
-                        .cornerRadius(12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(.ultraThinMaterial)
+                                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+                        )
+                        .padding(.horizontal)
+                        .tag(1)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                    .frame(height: geometry.size.height * 0.90)
+                    .frame(maxWidth: .infinity)
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(.ultraThinMaterial)
-                        .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-                )
-                .padding(.horizontal, 8)
-                .padding(.bottom, keyboardHeight > 0 ? keyboardHeight - 135 : 80)
-                .animation(.easeInOut(duration: 0.3), value: keyboardHeight)
+                .offset(y: -geometry.size.height * 0.1)
+                .onAppear { 
+                    configureSegmentedControlAppearance()
+                    setupKeyboardObservers()
+                }
+                .onChange(of: colorScheme) { _ in configureSegmentedControlAppearance() }
             }
         }
         .sheet(isPresented: $showingAddItemSheet) {
@@ -170,9 +225,6 @@ struct ShoppingView: View {
                     .disabled(selectedItems.isEmpty)
                 }
             }
-        }
-        .onAppear {
-            setupKeyboardObservers()
         }
         .onDisappear {
             removeKeyboardObservers()

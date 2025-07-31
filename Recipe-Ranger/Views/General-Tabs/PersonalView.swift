@@ -10,7 +10,7 @@ import UIKit
 
 struct PersonalView: View {
     init() {
-        let font = UIFont.systemFont(ofSize: 18, weight: .medium)
+        let font = UIFont.systemFont(ofSize: 22, weight: .medium)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: font], for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: font], for: .selected)
     }
@@ -36,7 +36,8 @@ struct PersonalView: View {
                     .pickerStyle(SegmentedPickerStyle())
                     .padding(.horizontal)
                     .padding(.vertical, geometry.size.height * 0.01)
-                    .frame(height: geometry.size.height * 0.08)
+                    .frame(height: 30)
+                    .font(.system(size: 22, weight: .medium))
 
                     TabView(selection: $selection) {
                         ZStack {
@@ -63,7 +64,7 @@ struct PersonalView: View {
                         .tag(1)
                     }
                     .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-                    .frame(height: geometry.size.height * 0.85)
+                    .frame(height: geometry.size.height * 0.90)
                     .frame(maxWidth: .infinity)
                 }
                 .offset(y: -geometry.size.height * 0.1)
