@@ -78,8 +78,8 @@ struct ShoppingView: View {
                     }
                     .pickerStyle(SegmentedPickerStyle())
                     .padding(.horizontal)
-                    .padding(.vertical, geometry.size.height * 0.01)
-                    .frame(height: 30)
+                    .padding(.vertical, geometry.size.height * 0.015)
+                    .frame(height: 40)
                     .font(.system(size: 22, weight: .medium))
 
                     TabView(selection: $selection) {
