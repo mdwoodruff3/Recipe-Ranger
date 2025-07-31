@@ -30,6 +30,7 @@ struct AIView: View {
     @State private var currentStreamingContent: String = ""
     @State private var errorMessage: String?
     @State private var keyboardHeight: CGFloat = 0
+    @State private var showResetConfirmation: Bool = false
     @FocusState private var isTextFieldFocused: Bool
 
     var body: some View {
@@ -107,7 +108,7 @@ struct AIView: View {
                         
                         // Floating reset button
                         if !messages.isEmpty || !currentStreamingContent.isEmpty {
-                            Button(action: resetChat) {
+                            Button(action: { showResetConfirmation = true }) {
                                 Image(systemName: "arrow.counterclockwise")
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundColor(.primary)
@@ -165,6 +166,14 @@ struct AIView: View {
         }
         .onDisappear {
             removeKeyboardObservers()
+        }
+        .alert("Reset Chat", isPresented: $showResetConfirmation) {
+            Button("Cancel", role: .cancel) { }
+            Button("Reset", role: .destructive) {
+                resetChat()
+            }
+        } message: {
+            Text("This will clear your entire chat conversation. This action cannot be undone.")
         }
     }
 
