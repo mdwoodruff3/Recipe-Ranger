@@ -13,6 +13,7 @@ struct AddRecipeView: View {
     @Environment(\.dismiss) private var dismiss
     
     @State private var title = ""
+    @State private var description = ""
     @State private var instructionSteps: [String] = []
     @State private var servings = 1
     @State private var prepTime = 0
@@ -83,7 +84,23 @@ struct AddRecipeView: View {
             
             VStack(spacing: 15) {
                 TextField("Recipe Title", text: $title)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .padding(8)
+                    .background(Color(UIColor.systemBackground))
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(UIColor.separator), lineWidth: 1)
+                    )
+                
+                TextField("Recipe Description (optional)", text: $description, axis: .vertical)
+                    .lineLimit(3...6)
+                    .padding(8)
+                    .background(Color(UIColor.systemBackground))
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(UIColor.separator), lineWidth: 1)
+                    )
                 
                 HStack {
                     VStack(alignment: .leading) {
@@ -280,6 +297,7 @@ struct AddRecipeView: View {
         }.joined(separator: "\n")
         
         let recipe = Recipe(context: viewContext, title: title, instructions: instructions)
+        recipe.recipeDescription = description.isEmpty ? nil : description
         recipe.servings = Int16(servings)
         recipe.prepTime = Int16(prepTime)
         recipe.cookTime = Int16(cookTime)
@@ -484,7 +502,13 @@ struct AddIngredientView: View {
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                     TextField("Quantity", value: $quantity, format: .number)
-                                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                                        .padding(8)
+                                        .background(Color(UIColor.systemBackground))
+                                        .cornerRadius(8)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .stroke(Color(UIColor.separator), lineWidth: 1)
+                                        )
                                         .keyboardType(.decimalPad)
                                         .focused($isQuantityFieldFocused)
                                 }

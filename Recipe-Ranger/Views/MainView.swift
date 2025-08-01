@@ -94,6 +94,11 @@ struct MainView: View {
             }
         }
         .background(.regularMaterial)
+        .onReceive(NotificationCenter.default.publisher(for: .switchToShoppingTab)) { _ in
+            withAnimation {
+                selectedTab = 3
+            }
+        }
     }
 }
 

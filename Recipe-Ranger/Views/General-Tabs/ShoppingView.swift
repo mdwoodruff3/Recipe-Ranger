@@ -601,6 +601,8 @@ struct ShoppingItemRow: View {
             .onTapGesture {
                 if isBeingCompleted {
                     onCancelCompletion()
+                } else if !isSelectionMode {
+                    onToggleComplete()
                 }
             }
             

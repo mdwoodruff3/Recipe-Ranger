@@ -13,6 +13,7 @@
     <entity name="Recipe" representedClassName="Recipe" syncable="YES" codeGenerationType="class">
         <attribute name="cookTime" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="dateCreated" optional="NO" attributeType="Date" defaultDateTimeInterval="0" usesScalarValueType="NO"/>
+        <attribute name="recipeDescription" optional="YES" attributeType="String" defaultValueString=""/>
         <attribute name="difficulty" optional="YES" attributeType="String" defaultValueString="Easy"/>
         <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="instructions" optional="NO" attributeType="String" defaultValueString=""/>

@@ -15,6 +15,9 @@ struct RecipeDetailView: View {
     @State private var showingEditView = false
     @State private var showingDeleteAlert = false
     @State private var servingCount = 6
+    @State private var selectedIngredient: Ingredient?
+    @State private var showingSuccessMessage = false
+    @State private var successMessage = ""
     
     var body: some View {
         ZStack {
@@ -30,9 +33,64 @@ struct RecipeDetailView: View {
                 Spacer()
                 bottomActionBar
             }
+            
+            // Success Message Overlay
+            if showingSuccessMessage {
+                VStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                                .font(.title2)
+                            
+                            Text(successMessage)
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.leading)
+                            
+                            Spacer(minLength: 0)
+                        }
+                        
+                        HStack {
+                            Image(systemName: "hand.tap.fill")
+                                .foregroundColor(.blue)
+                                .font(.caption)
+                            
+                            Text("Tap here to go to shopping list")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundColor(.blue)
+                            
+                            Spacer()
+                        }
+                        .padding(.leading, 4)
+                    }
+                    .padding()
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(.ultraThinMaterial)
+                            .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+                    )
+                    .padding(.horizontal)
+                    .onTapGesture {
+                        navigateToShoppingList()
+                    }
+                    
+                    Spacer()
+                }
+                .padding(.top, 100)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(1)
+            }
         }
         .sheet(isPresented: $showingEditView) {
             EditRecipeView(recipe: recipe)
+        }
+        .sheet(item: $selectedIngredient) { ingredient in
+            IngredientDetailView(ingredient: ingredient)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .alert("Delete Recipe", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) {}
@@ -121,6 +179,7 @@ struct RecipeDetailView: View {
             descriptionSection
             quickStatsSection
             ingredientsSectionNew
+            instructionsSection
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 100)
@@ -132,30 +191,14 @@ struct RecipeDetailView: View {
                 .font(.largeTitle)
                 .fontWeight(.bold)
                 .foregroundColor(.primary)
-            
-            HStack {
-                Text("by @recipe_author")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
-                Text("•")
-                    .foregroundColor(.secondary)
-                
-                Button("See Original Link") {
-                    
-                }
-                .font(.subheadline)
-                .foregroundColor(.blue)
-            }
         }
         .padding(.top, 20)
     }
     
     private var descriptionSection: some View {
         Text({
-            if let instructions = recipe.instructions, !instructions.isEmpty {
-                let trimmed = String(instructions.prefix(100))
-                return instructions.count > 100 ? trimmed + "..." : trimmed
+            if let description = recipe.recipeDescription, !description.isEmpty {
+                return description
             } else {
                 return "A delicious recipe that will tantalize your taste buds."
             }
@@ -217,7 +260,7 @@ struct RecipeDetailView: View {
                 Spacer()
                 
                 Button("Add All +") {
-                    
+                    addAllIngredientsToShoppingList()
                 }
                 .font(.subheadline)
                 .foregroundColor(.blue)
@@ -283,6 +326,29 @@ struct RecipeDetailView: View {
             }
         }
         .frame(width: 80)
+        .onTapGesture {
+            selectedIngredient = ingredient
+        }
+    }
+    
+    private var instructionsSection: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text("Instructions")
+                .font(.title2)
+                .fontWeight(.bold)
+                .foregroundColor(.primary)
+            
+            if let instructions = recipe.instructions, !instructions.isEmpty {
+                Text(instructions)
+                    .font(.body)
+                    .foregroundColor(.primary)
+                    .lineSpacing(4)
+            } else {
+                Text("No instructions available")
+                    .foregroundColor(.secondary)
+                    .italic()
+            }
+        }
     }
     
     private var bottomActionBar: some View {
@@ -370,6 +436,201 @@ struct RecipeDetailView: View {
             print("Error deleting recipe: \(error)")
         }
     }
+    
+    private func addAllIngredientsToShoppingList() {
+        guard !recipe.ingredientsArray.isEmpty else {
+            // No ingredients to add - provide subtle feedback
+            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+            impactFeedback.impactOccurred()
+            return
+        }
+        
+        var addedCount = 0
+        
+        withAnimation {
+            for ingredient in recipe.ingredientsArray {
+                // Skip ingredients with no name
+                guard let ingredientName = ingredient.name, !ingredientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    continue
+                }
+                
+                let shoppingItem = ShoppingItem(context: viewContext)
+                shoppingItem.name = ingredientName
+                shoppingItem.dateAdded = Date()
+                shoppingItem.isCompleted = false
+                
+                // Set quantity and unit if available
+                if ingredient.quantity > 0 {
+                    shoppingItem.quantity = ingredient.quantity
+                    shoppingItem.unit = ingredient.unit
+                }
+                
+                addedCount += 1
+            }
+            
+            do {
+                try viewContext.save()
+                
+                // Add haptic feedback for success
+                let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                impactFeedback.impactOccurred()
+                
+                // Show success message
+                successMessage = "Successfully added \(addedCount) ingredient\(addedCount == 1 ? "" : "s") to shopping list!"
+                showingSuccessMessage = true
+                
+                // Auto-hide success message after 5 seconds (increased from 3 to give more time to tap)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                    withAnimation {
+                        showingSuccessMessage = false
+                    }
+                }
+                
+                print("Successfully added \(addedCount) ingredients to shopping list")
+                
+            } catch {
+                print("Error adding ingredients to shopping list: \(error)")
+                
+                // Add error haptic feedback
+                let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+                impactFeedback.impactOccurred()
+            }
+        }
+    }
+    
+    private func navigateToShoppingList() {
+        // Hide the success message immediately
+        withAnimation {
+            showingSuccessMessage = false
+        }
+        
+        // Add haptic feedback for navigation
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // Dismiss this view first
+        dismiss()
+        
+        // Post notification to switch to shopping tab with slight delay for smooth animation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            NotificationCenter.default.post(name: .switchToShoppingTab, object: nil)
+        }
+    }
+}
+
+struct IngredientDetailView: View {
+    let ingredient: Ingredient
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack {
+                Spacer()
+                
+                Button("Done") {
+                    dismiss()
+                }
+                .font(.subheadline)
+                .fontWeight(.medium)
+                .foregroundColor(.blue)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            
+            // Content
+            VStack(spacing: 24) {
+                // Ingredient Icon
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(Color.gray.opacity(0.1))
+                        .frame(width: 100, height: 100)
+                    
+                    Text(String(ingredient.name?.prefix(2).uppercased() ?? "IN"))
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundColor(.primary)
+                }
+                
+                // Ingredient Details
+                VStack(spacing: 16) {
+                    // Name
+                    Text(ingredient.name?.capitalized ?? "Unknown Ingredient")
+                        .font(.title3)
+                        .fontWeight(.bold)
+                        .multilineTextAlignment(.center)
+                    
+                    // Quantity and Unit
+                    if ingredient.quantity > 0 {
+                        VStack(spacing: 8) {
+                            Text("Quantity")
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.secondary)
+                            
+                            HStack(spacing: 8) {
+                                Text("\(ingredient.quantity, specifier: "%.1f")")
+                                    .font(.title3)
+                                    .fontWeight(.medium)
+                                
+                                if let unit = ingredient.unit, !unit.isEmpty {
+                                    Text(unit)
+                                        .font(.title3)
+                                        .fontWeight(.medium)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.gray.opacity(0.1))
+                        )
+                    } else {
+                        VStack(spacing: 8) {
+                            Text("Quantity")
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.secondary)
+                            
+                            Text("Not specified")
+                                .font(.body)
+                                .foregroundColor(.secondary)
+                                .italic()
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.gray.opacity(0.1))
+                        )
+                    }
+                    
+                    // Full Display Text
+                    if !ingredient.displayText.isEmpty {
+                        VStack(spacing: 8) {
+                            Text("Full Description")
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.secondary)
+                            
+                            Text(ingredient.displayText)
+                                .font(.body)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.blue.opacity(0.1))
+                        )
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.vertical, 20)
+        }
+    }
 }
 
 struct EditRecipeView: View {
@@ -378,6 +639,7 @@ struct EditRecipeView: View {
     @Environment(\.dismiss) private var dismiss
     
     @State private var title: String
+    @State private var description: String
     @State private var instructions: String
     @State private var servings: Int
     @State private var prepTime: Int
@@ -385,10 +647,12 @@ struct EditRecipeView: View {
     @State private var difficulty: RecipeDifficulty
     @State private var ingredients: [IngredientItem]
     @State private var showingAddIngredient = false
+    @State private var showingDeleteAlert = false
     
     init(recipe: Recipe) {
         self.recipe = recipe
         _title = State(initialValue: recipe.title ?? "")
+        _description = State(initialValue: recipe.recipeDescription ?? "")
         _instructions = State(initialValue: recipe.instructions ?? "")
         _servings = State(initialValue: Int(recipe.servings))
         _prepTime = State(initialValue: Int(recipe.prepTime))
@@ -422,6 +686,14 @@ struct EditRecipeView: View {
             AddIngredientView { ingredient in
                 ingredients.append(ingredient)
             }
+        }
+        .alert("Delete Recipe", isPresented: $showingDeleteAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                deleteRecipe()
+            }
+        } message: {
+            Text("Are you sure you want to delete this recipe? This action cannot be undone.")
         }
     }
     
@@ -505,6 +777,22 @@ struct EditRecipeView: View {
                         .foregroundColor(.secondary)
                     
                     TextField("Enter recipe name", text: $title)
+                        .font(.body)
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color(UIColor.systemGray6))
+                        )
+                }
+                
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Description")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.secondary)
+                    
+                    TextField("Enter recipe description (optional)", text: $description, axis: .vertical)
+                        .lineLimit(3...6)
                         .font(.body)
                         .padding(12)
                         .background(
@@ -772,6 +1060,24 @@ struct EditRecipeView: View {
             
             Spacer()
             
+            Button(action: { showingDeleteAlert = true }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "trash")
+                    Text("Delete")
+                }
+            }
+            .font(.subheadline)
+            .fontWeight(.medium)
+            .foregroundColor(.white)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 25)
+                    .fill(Color.red)
+            )
+            
+            Spacer()
+            
             Button("Save Changes") {
                 saveChanges()
             }
@@ -801,6 +1107,7 @@ struct EditRecipeView: View {
     
     private func saveChanges() {
         recipe.title = title
+        recipe.recipeDescription = description.isEmpty ? nil : description
         recipe.instructions = instructions
         recipe.servings = Int16(servings)
         recipe.prepTime = Int16(prepTime)
@@ -832,6 +1139,22 @@ struct EditRecipeView: View {
             print("Error saving recipe changes: \(error)")
         }
     }
+    
+    private func deleteRecipe() {
+        viewContext.delete(recipe)
+        
+        do {
+            try viewContext.save()
+            dismiss()
+        } catch {
+            print("Error deleting recipe: \(error)")
+        }
+    }
+}
+
+// MARK: - Notification Names
+extension Notification.Name {
+    static let switchToShoppingTab = Notification.Name("switchToShoppingTab")
 }
 
 #if DEBUG
