@@ -7,11 +7,20 @@
 
 import SwiftUI
 import UIKit
+import CoreData
 
 struct RecipesView: View {
     @Binding var selection: Int
     private let segmentFont = UIFont.systemFont(ofSize: 22, weight: .medium)
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.managedObjectContext) private var viewContext
+    
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(keyPath: \Recipe.dateCreated, ascending: false)],
+        animation: .default)
+    private var recipes: FetchedResults<Recipe>
+    
+    @State private var showingAddRecipe = false
 
     private func configureSegmentedControlAppearance() {
         if colorScheme == .light {
@@ -78,9 +87,7 @@ struct RecipesView: View {
                         )
                         .padding(.horizontal)
                         .tag(0)
-                        ZStack {
-                            Text("My Recipes")
-                        }
+                        myRecipesTab
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(
                             RoundedRectangle(cornerRadius: 16)
@@ -97,6 +104,55 @@ struct RecipesView: View {
                 .offset(y: -geometry.size.height * 0.1)
                 .onAppear { configureSegmentedControlAppearance() }
                 .onChange(of: colorScheme) { _ in configureSegmentedControlAppearance() }
+            }
+        }
+        .sheet(isPresented: $showingAddRecipe) {
+            AddRecipeView()
+        }
+    }
+    
+    private var myRecipesTab: some View {
+        VStack {
+            if recipes.isEmpty {
+                VStack(spacing: 20) {
+                    Image(systemName: "book.closed")
+                        .font(.system(size: 50))
+                        .foregroundColor(.secondary)
+                    
+                    Text("No recipes yet")
+                        .font(.title2)
+                        .foregroundColor(.secondary)
+                    
+                    Text("Tap the + button to add your first recipe")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(recipes, id: \.id) { recipe in
+                            RecipeRowView(recipe: recipe)
+                        }
+                    }
+                    .padding(.vertical)
+                }
+            }
+            
+            HStack {
+                Spacer()
+                Button(action: { showingAddRecipe = true }) {
+                    Image(systemName: "plus")
+                        .font(.title2)
+                        .foregroundColor(.white)
+                        .frame(width: 56, height: 56)
+                        .background(Color.accentColor)
+                        .clipShape(Circle())
+                        .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
+                }
+                .padding(.trailing)
+                .padding(.bottom)
             }
         }
     }
